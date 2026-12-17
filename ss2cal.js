@@ -19,9 +19,18 @@ function scheduleBills() {
   /**
    *  Open the Spreadsheet and the Calendar
    */
-  const sheet = SpreadsheetApp.getActiveSheet();
+  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
+  // Bill events are always read from the first tabbed sheet, whichever tab is selected.
+  const sheet = spreadsheet.getSheets()[0];
   // The Calendar ID is stored at the top left of the 'Calendar ID' sheet.
-  const calendar = CalendarApp.getOwnedCalendarById(sheet.getRange('Calendar ID!A1').getValue());
+  const calendarId = spreadsheet.getRange('Calendar ID!A1').getValue();
+  // getCalendarById (unlike getOwnedCalendarById) also finds calendars shared with the user.
+  const calendar = CalendarApp.getCalendarById(calendarId);
+  if (!calendar) {
+    const message = `Cannot open calendar "${calendarId}". Check the Calendar ID sheet, and that the calendar is shared with you with permission to make changes to events.`;
+    Logger.severe(message);
+    throw new Error(message);
+  }
 
   /**
     *  Pull bill event data from the Spreadsheet.
@@ -101,10 +110,18 @@ function refreshCalendarEvent(mappedRow) {
   const row = mappedRow.get("row");
   const id = mappedRow.get('id');
   const calendarEvent = calendar.getEventById(id);
+  if (!calendarEvent) {
+    Logger.warning(`Cannot find calendar event ${id} for spreadsheet row ${row}, cannot update it.`);
+    return;
+  }
 
   const newWhen = mappedRow.get("when");
+  if (!newWhen) {
+    Logger.warning(`Missing date in spreadsheet row ${row}, cannot update calendar event ${id}.`);
+    return;
+  }
   const oldWhen = calendarEvent.getAllDayStartDate();
-  if (newWhen.toDateString() !== oldWhen.toDateString) {
+  if (newWhen.toDateString() !== oldWhen.toDateString()) {
     calendarEvent.setAllDayDate(newWhen);
     Logger.info(`Updated calendar event for spreadsheet row ${row} with new all day date: "${formatDate(newWhen)}".`);
   }
@@ -113,7 +130,7 @@ function refreshCalendarEvent(mappedRow) {
   const oldTitle = calendarEvent.getTitle();
   if (newTitle !== oldTitle) {
     calendarEvent.setTitle(newTitle);
-    Logger.info(`Updated calendar event for spreadsheet row ${mappedRow} with new title: "${newTitle}".`);
+    Logger.info(`Updated calendar event for spreadsheet row ${row} with new title: "${newTitle}".`);
   }
 
   const newDescription = buildDescription(mappedRow);
@@ -147,6 +164,9 @@ function buildDescription(mappedRow) {
     case 'Paid':
       description = `Paid ${amount} payment to ${payee} from ${account} on ${formatDate(when)}.`;
       break;
+    default:
+      Logger.warning(`Unrecognized status "${status}" in spreadsheet row ${mappedRow.get('row')}.`);
+      description = `${amount} payment to ${payee} from ${account} on ${formatDate(when)}. Status: ${status || "[ ? ]"}.`;
   }
 
   Logger.finer(`Built description: "${description}".`);

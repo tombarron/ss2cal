@@ -16,12 +16,12 @@
 // Betterlog logs to spreadsheet
 // See: https://github.com/peterherrmann/BetterLog for code and setup instructions
 function setupLogger() {
-    // Put your spreadsheet ID between the single quotes
-    Logger = BetterLog.useSpreadsheet('1D0QgOlO0-_wp68tXtdUKBlXgvDwU3TgwtHHZno3EZ2s');
+    // Log to the "Log" tab of the spreadsheet this script is attached to.
+    Logger = BetterLog.useSpreadsheet(SpreadsheetApp.getActiveSpreadsheet().getId());
 
+    // Choose one log level. Use "FINEST" for development or debugging.
     BetterLog.setLevel("INFO");
-    // Trace level logging for development or debugging.
-    BetterLog.setLevel("FINEST");  
+    // BetterLog.setLevel("FINEST");
 
     return Logger;
 }
