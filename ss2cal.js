@@ -23,13 +23,15 @@ function scheduleBills() {
   // Bill events are always read from the first tabbed sheet, whichever tab is selected.
   const sheet = spreadsheet.getSheets()[0];
   // The Calendar ID is stored at the top left of the 'Calendar ID' sheet.
-  const calendarId = spreadsheet.getRange('Calendar ID!A1').getValue();
-  // getCalendarById (unlike getOwnedCalendarById) also finds calendars shared with the user.
+  const calendarId = String(spreadsheet.getRange('Calendar ID!A1').getValue()).trim();
+  if (!calendarId) {
+    fail(`No calendar ID found. Paste your calendar's ID into cell A1 of the 'Calendar ID' sheet.`);
+  }
+  // getCalendarById (unlike getOwnedCalendarById) also finds calendars shared with the user,
+  // as long as the user has added the calendar to their own Google Calendar list.
   const calendar = CalendarApp.getCalendarById(calendarId);
   if (!calendar) {
-    const message = `Cannot open calendar "${calendarId}". Check the Calendar ID sheet, and that the calendar is shared with you with permission to make changes to events.`;
-    Logger.severe(message);
-    throw new Error(message);
+    fail(`Cannot open calendar "${calendarId}". Check the ID in the 'Calendar ID' sheet, that the calendar is shared with you with permission to make changes to events, and that you have added it to your own Google Calendar list.`);
   }
 
   /**
@@ -38,6 +40,7 @@ function scheduleBills() {
   const [header, ...data] = sheet.getDataRange().getValues();
   Logger.finer(`Sheet headers are: ${JSON.stringify(header)}`);
   Logger.finest(`Sheet data: ${JSON.stringify(data)}`);
+  checkRequiredColumns(header);
 
   data.forEach((rowData, i) => {
     const mappedRow = getRowDataMap(sheet, calendar, i, header, rowData);
@@ -46,9 +49,25 @@ function scheduleBills() {
     } else if (mappedRow.get("id")) {
       refreshCalendarEvent(mappedRow);
     } else {
-    createCalendarEvent(mappedRow);
+      createCalendarEvent(mappedRow);
     }
   })
+}
+
+
+// Stop before touching the calendar if a column the Apps Script needs is missing.
+function checkRequiredColumns(header) {
+  const required = ["Event ID", "Status", "Date", "Payee"];
+  const missing = required.filter(name => !header.includes(name));
+  if (missing.length > 0) {
+    fail(`The first sheet is missing required column(s): ${missing.join(", ")}. Column names must match the names used in the Apps Script.`);
+  }
+}
+
+
+function fail(message) {
+  Logger.severe(message);
+  throw new Error(message);
 }
 
 
@@ -59,18 +78,23 @@ function clearCalendarEvent(mappedRow) {
 
   const id = mappedRow.get("id");
   if (!id) {
-    Logger.warning(`Cannot delete event: spreadsheet row ${row} has DELETE status but no calendar event id!`);
+    // Normal after the event has been deleted on an earlier run.
+    Logger.finer(`Spreadsheet row ${row} has DELETE status and no calendar event id; nothing to delete.`);
     return;
   }
 
   const event = calendar.getEventById(id);
-  try {
-    event.deleteEvent();
-  } catch (error) {
-    Logger.warning(`Could not find and delete event ${id} for spreadsheet row ${row}.  Error: ${error.message}`);
-    return;
+  if (!event) {
+    Logger.warning(`Calendar event ${id} for spreadsheet row ${row} was not found, so it may already have been deleted. Clearing its event id.`);
+  } else {
+    try {
+      event.deleteEvent();
+    } catch (error) {
+      Logger.warning(`Could not delete event ${id} for spreadsheet row ${row}.  Error: ${error.message}`);
+      return;
+    }
+    Logger.info(`Deleted event ${id} from the calendar.`);
   }
-  Logger.info(`Deleted event ${id} from the calendar.`);
 
   const idColumn = mappedRow.get("idColumn");
   const idCell = sheet.getRange(row, idColumn, 1, 1);
@@ -87,7 +111,11 @@ function createCalendarEvent(mappedRow) {
   const idColumn = mappedRow.get("idColumn");
   const when = mappedRow.get("when");
   if (!when) {
-    Logger.warning(`Missing due date in spreadsheet row ${row}, cannot create calendar event.`)
+    Logger.warning(`Missing due date in spreadsheet row ${row}, cannot create calendar event.`);
+    return;
+  }
+  if (!isValidDate(when)) {
+    Logger.warning(`Date "${when}" in spreadsheet row ${row} is not a date, cannot create calendar event.`);
     return;
   }
 
@@ -111,13 +139,17 @@ function refreshCalendarEvent(mappedRow) {
   const id = mappedRow.get('id');
   const calendarEvent = calendar.getEventById(id);
   if (!calendarEvent) {
-    Logger.warning(`Cannot find calendar event ${id} for spreadsheet row ${row}, cannot update it.`);
+    Logger.warning(`Cannot find calendar event ${id} for spreadsheet row ${row}, cannot update it. To create a new event for this row, clear its Event ID cell.`);
     return;
   }
 
   const newWhen = mappedRow.get("when");
   if (!newWhen) {
     Logger.warning(`Missing date in spreadsheet row ${row}, cannot update calendar event ${id}.`);
+    return;
+  }
+  if (!isValidDate(newWhen)) {
+    Logger.warning(`Date "${newWhen}" in spreadsheet row ${row} is not a date, cannot update calendar event ${id}.`);
     return;
   }
   const oldWhen = calendarEvent.getAllDayStartDate();
@@ -165,7 +197,11 @@ function buildDescription(mappedRow) {
       description = `Paid ${amount} payment to ${payee} from ${account} on ${formatDate(when)}.`;
       break;
     default:
-      Logger.warning(`Unrecognized status "${status}" in spreadsheet row ${mappedRow.get('row')}.`);
+      if (status) {
+        Logger.warning(`Unrecognized status "${status}" in spreadsheet row ${mappedRow.get('row')}.`);
+      } else {
+        Logger.finer(`No status in spreadsheet row ${mappedRow.get('row')}.`);
+      }
       description = `${amount} payment to ${payee} from ${account} on ${formatDate(when)}. Status: ${status || "[ ? ]"}.`;
   }
 

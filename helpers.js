@@ -28,7 +28,7 @@ function setupLogger() {
 
 
 function getRowDataMap(sheet, calendar, row, header, rowData) {
-  mappedRow = new Map();
+  const mappedRow = new Map();
   mappedRow.set("sheet", sheet);
   mappedRow.set("calendar", calendar);
   mappedRow.set("row", idx2SSRow(row));  // spreadsheet row for these data
@@ -36,11 +36,27 @@ function getRowDataMap(sheet, calendar, row, header, rowData) {
   mappedRow.set("id", rowData[header.indexOf("Event ID")]);
   mappedRow.set("status", rowData[header.indexOf("Status")]);
   mappedRow.set("when", rowData[header.indexOf("Date")]);
-  mappedRow.set("payee", rowData[header.indexOf("Payee")] || "[ ? ]");
-  mappedRow.set("account", rowData[header.indexOf("Account")] || "[ ? ]");
+  mappedRow.set("payee", textOrUnknown(rowData[header.indexOf("Payee")]));
+  mappedRow.set("account", textOrUnknown(rowData[header.indexOf("Account")]));
   const amnt = rowData[header.indexOf("Amount")];
-  mappedRow.set("amount", amnt ? USDollar.format(amnt) : "[ ? ]");
+  // Format numbers (including 0) as dollars; show any other text as typed.
+  mappedRow.set("amount", typeof amnt === "number" ? USDollar.format(amnt) : textOrUnknown(amnt));
   return mappedRow;
+}
+
+
+// Cell value as a string (so a numeric payee matches the event title), or "[ ? ]" if blank.
+function textOrUnknown(value) {
+  if (value === undefined || value === null || value === "") {
+    return "[ ? ]";
+  }
+  return String(value);
+}
+
+
+// True for a real date cell; false for text that only looks like a date.
+function isValidDate(value) {
+  return Object.prototype.toString.call(value) === "[object Date]" && !isNaN(value.getTime());
 }
 
 
