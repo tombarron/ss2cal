@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // .tool_response.filePath // empty'); case \"$f\" in */ss2cal.js|*/helpers.js) node --check \"$f\" || exit 2;; esac",
+            "timeout": 30,
+            "statusMessage": "Checking JavaScript syntax"
+          }
+        ]
+      }
+    ]
+  }
+}

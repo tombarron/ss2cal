@@ -10,9 +10,10 @@ A Google Apps Script bound to a Google Sheets workbook. It syncs bill rows from 
 
 There is no build, linter or test suite. `package.json` (gitignored) only installs `@types/google-apps-script` for editor autocompletion.
 
-- Syntax check locally: `node --check ss2cal.js && node --check helpers.js`. The code can't run outside Apps Script, because it uses the `SpreadsheetApp`, `CalendarApp` and `BetterLog` globals.
+- Syntax check locally: `node --check ss2cal.js && node --check helpers.js`. A PostToolUse hook in `.claude/settings.json` runs this automatically after every edit to either file and reports any syntax error. The code can't run outside Apps Script, because it uses the `SpreadsheetApp`, `CalendarApp` and `BetterLog` globals.
 - Real testing happens in the maintainer's sample spreadsheet. The maintainer pastes `ss2cal.js` and `helpers.js` into the Apps Script editor as `ss2cal.gs` and `helpers.gs`, runs `scheduleBills`, and checks the spreadsheet's _Log_ tab and the calendar. Replace each file's whole contents when pasting; a partial paste over old code causes syntax errors.
 - `clasp` is an alternative way to deploy. The repo has no `.clasp.json`.
+- Git: commit directly to `main`; the maintainer pushes.
 
 ## Architecture
 
